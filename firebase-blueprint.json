@@ -1,0 +1,363 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized platform administrator record for RBAC checks.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["super_admin", "reviewer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Registered UPSC 2027 aspirant profile and access summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "authProvider": { "type": "string", "enum": ["google", "microsoft"] },
+        "preferredLang": { "type": "string", "enum": ["en", "hi"] },
+        "entitled": { "type": "boolean" },
+        "entitlementId": { "type": "string", "maxLength": 128 },
+        "activationCodeMasked": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "authProvider", "preferredLang", "entitled", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Per-mock-test purchase order (Rs 199 per attempt) for the UPSC 2027 test series.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "programmeCode": { "type": "string", "enum": ["UPSC_2027_SINGLE_MOCK", "UPSC_2027_60_MOCKS"] },
+        "amountInr": { "type": "integer" },
+        "paperId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "status": { "type": "string", "enum": ["created", "payment_submitted", "verified", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "studentUid", "studentEmail", "studentName", "programmeCode", "amountInr", "status", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Student UPI UTR reference and payment screenshot record pending manual verification (Rs 199 per mock test).",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "utrNumber": { "type": "string", "minLength": 6, "maxLength": 48, "pattern": "^[a-zA-Z0-9\\-]+$" },
+        "upiApp": { "type": "string", "enum": ["PhonePe", "Google Pay", "Paytm", "BHIM", "Other UPI"] },
+        "payerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amountInr": { "type": "integer" },
+        "paperId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "proofDataUrl": { "type": "string", "maxLength": 240000 },
+        "proofFileName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "rejected"] },
+        "adminRemarks": { "type": "string", "maxLength": 500 },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "orderId", "studentUid", "studentEmail", "utrNumber", "upiApp", "payerName", "amountInr", "status", "createdAt", "updatedAt"]
+    },
+    "ActivationCode": {
+      "title": "ActivationCode",
+      "description": "Single-use SHA-256 hashed activation code linked to one student account and target mock test paper.",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "codeMasked": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "orderId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "paperId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "status": { "type": "string", "enum": ["issued", "redeemed", "revoked"] },
+        "issuedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["codeHash", "codeMasked", "orderId", "studentUid", "studentEmail", "status", "issuedBy", "createdAt", "updatedAt"]
+    },
+    "TestPass": {
+      "title": "TestPass",
+      "description": "Single-attempt Rs 199 mock test pass unlocked by redeeming a verified activation code.",
+      "type": "object",
+      "properties": {
+        "passId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "orderId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "paperId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "amountInr": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "consumed", "revoked"] },
+        "usedAttemptId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["passId", "studentUid", "studentEmail", "orderId", "codeHash", "paperId", "testNumber", "paper", "amountInr", "status", "createdAt", "updatedAt"]
+    },
+    "Entitlement": {
+      "title": "Entitlement",
+      "description": "Active student question-bank access record created on first verified activation code redemption.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "totalTests": { "type": "integer" },
+        "gsTestsUnlocked": { "type": "integer" },
+        "csatTestsUnlocked": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "orderId", "codeHash", "totalTests", "gsTestsUnlocked", "csatTestsUnlocked", "status", "createdAt", "updatedAt"]
+    },
+    "EmailDispatch": {
+      "title": "EmailDispatch",
+      "description": "Dispatched activation email log generated upon admin payment approval.",
+      "type": "object",
+      "properties": {
+        "emailId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "bodyText": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "activationCode": { "type": "string", "minLength": 8, "maxLength": 40 },
+        "orderId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["dispatched"] },
+        "sentBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["emailId", "studentUid", "recipientEmail", "recipientName", "subject", "bodyText", "activationCode", "orderId", "status", "sentBy", "createdAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Bilingual verified UPSC Prelims question with semantic fingerprint for zero-repeat allocation.",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "topicTag": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "fingerprint": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "difficultyStage": { "type": "integer" },
+        "questionType": { "type": "string", "maxLength": 60 },
+        "stemEn": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "stemHi": { "type": "string", "minLength": 10, "maxLength": 3500 },
+        "passageEn": { "type": "string", "maxLength": 4000 },
+        "passageHi": { "type": "string", "maxLength": 4500 },
+        "optionsEn": { "type": "array" },
+        "optionsHi": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "explanationEn": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "explanationHi": { "type": "string", "minLength": 10, "maxLength": 4500 },
+        "sourceCitation": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["draft", "approved", "retired"] },
+        "version": { "type": "integer" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["questionId", "paper", "subject", "topicTag", "fingerprint", "difficultyStage", "questionType", "stemEn", "stemHi", "optionsEn", "optionsHi", "correctIndex", "explanationEn", "explanationHi", "sourceCitation", "status", "version", "createdBy", "createdAt", "updatedAt"]
+    },
+    "QuestionVersion": {
+      "title": "QuestionVersion",
+      "description": "Immutable revision history entry when an admin edits or approves a question.",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questionId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "version": { "type": "integer" },
+        "editorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "changeSummary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "questionId", "version", "editorUid", "changeSummary", "createdAt"]
+    },
+    "TestPaper": {
+      "title": "TestPaper",
+      "description": "Scheduled GS Paper I or CSAT mock test configuration (Tests 01-60).",
+      "type": "object",
+      "properties": {
+        "paperId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "stageLabel": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "difficultyLabel": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "totalQuestions": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "maxMarks": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paperId", "testNumber", "paper", "title", "stageLabel", "difficultyLabel", "totalQuestions", "durationMinutes", "maxMarks", "status", "createdAt", "updatedAt"]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Server-timed student examination attempt storing allocated non-repeating question IDs and saved responses.",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paperId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "language": { "type": "string", "enum": ["en", "hi"] },
+        "allocatedQuestionIds": { "type": "array" },
+        "responses": { "type": "object" },
+        "durationSeconds": { "type": "integer" },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "expired"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "studentUid", "paperId", "testNumber", "paper", "language", "allocatedQuestionIds", "responses", "durationSeconds", "status", "startedAt", "updatedAt"]
+    },
+    "SeenQuestionBatch": {
+      "title": "SeenQuestionBatch",
+      "description": "Per-student, per-attempt non-repeat question and fingerprint tracker.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "questionIds": { "type": "array" },
+        "fingerprints": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["batchId", "studentUid", "testNumber", "paper", "questionIds", "fingerprints", "createdAt"]
+    },
+    "TestResult": {
+      "title": "TestResult",
+      "description": "Evaluated examination scorecard and subject-wise breakdown.",
+      "type": "object",
+      "properties": {
+        "resultId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attemptId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "testNumber": { "type": "integer" },
+        "paper": { "type": "string", "enum": ["GS", "CSAT"] },
+        "score": { "type": "number" },
+        "maxMarks": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "unattemptedCount": { "type": "integer" },
+        "negativeMarks": { "type": "number" },
+        "accuracyPct": { "type": "number" },
+        "qualified": { "type": "boolean" },
+        "subjectBreakdown": { "type": "object" },
+        "weakTopics": { "type": "array" },
+        "timeSpentSec": { "type": "integer" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["resultId", "attemptId", "studentUid", "studentName", "testNumber", "paper", "score", "maxMarks", "correctCount", "incorrectCount", "unattemptedCount", "negativeMarks", "accuracyPct", "qualified", "subjectBreakdown", "weakTopics", "timeSpentSec", "submittedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative action log for payment approvals, code issuance, and question publishing.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "actorEmail", "action", "targetType", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Platform administrator accounts."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Student profile documents keyed by Firebase Auth UID."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Per-mock-test Rs 199 purchase orders."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Submitted UPI payment references and proof thumbnails."
+    },
+    "/activation_codes/{codeHash}": {
+      "schema": { "$ref": "#/entities/ActivationCode" },
+      "description": "Hashed single-use activation codes keyed by SHA-256 hex digest."
+    },
+    "/test_passes/{passId}": {
+      "schema": { "$ref": "#/entities/TestPass" },
+      "description": "Single-attempt Rs 199 mock test passes bound to a student and paperId."
+    },
+    "/entitlements/{uid}": {
+      "schema": { "$ref": "#/entities/Entitlement" },
+      "description": "Question-bank access record keyed by student UID."
+    },
+    "/email_outbox/{emailId}": {
+      "schema": { "$ref": "#/entities/EmailDispatch" },
+      "description": "Activation code emails dispatched on payment verification."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Verified bilingual UPSC Prelims question bank."
+    },
+    "/question_versions/{versionId}": {
+      "schema": { "$ref": "#/entities/QuestionVersion" },
+      "description": "Question edit audit trail."
+    },
+    "/test_papers/{paperId}": {
+      "schema": { "$ref": "#/entities/TestPaper" },
+      "description": "Scheduled GS and CSAT mock test papers (01-60)."
+    },
+    "/test_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/TestAttempt" },
+      "description": "Student examination sessions and saved responses."
+    },
+    "/student_seen_questions/{studentUid}/records/{batchId}": {
+      "schema": { "$ref": "#/entities/SeenQuestionBatch" },
+      "description": "Per-student non-repeat question and fingerprint log."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/TestResult" },
+      "description": "Evaluated test results and subject analytics."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Administrative audit trail."
+    }
+  }
+}

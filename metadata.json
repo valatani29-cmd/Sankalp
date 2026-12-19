@@ -1,0 +1,8 @@
+{
+  "name": "Remix Sankalp UPSC 2027",
+  "description": "UPSC Prelims 2027 Intensive Preparation Platform with 60 full-length GS Paper I and CSAT mock tests, unique non-repeating question engine, UPI payment verification, and timed examination simulator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

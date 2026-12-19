@@ -1,0 +1,658 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Pillar 3: Reusable Hardened Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'diabeteseducation61@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isEntitled() {
+      return isSignedIn() && exists(/databases/$(database)/documents/entitlements/$(request.auth.uid));
+    }
+
+    // --- Validation Blueprints (Pillar 2) ---
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.role in ['super_admin', 'reviewer']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStudent(data, studentId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'authProvider', 'preferredLang', 'entitled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'authProvider', 'preferredLang', 'entitled', 'entitlementId', 'activationCodeMasked', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == studentId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.authProvider in ['google', 'microsoft']
+        && data.preferredLang in ['en', 'hi']
+        && data.entitled is bool
+        && (!('entitlementId' in data) || data.entitlementId == null || (data.entitlementId is string && data.entitlementId.size() <= 128))
+        && (!('activationCodeMasked' in data) || data.activationCodeMasked == null || (data.activationCodeMasked is string && data.activationCodeMasked.size() <= 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll(['orderId', 'studentUid', 'studentEmail', 'studentName', 'programmeCode', 'amountInr', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderId', 'studentUid', 'studentEmail', 'studentName', 'programmeCode', 'amountInr', 'paperId', 'testNumber', 'paper', 'status', 'rejectionReason', 'verifiedBy', 'createdAt', 'updatedAt'])
+        && data.orderId is string && data.orderId == orderId && data.orderId.size() >= 4 && data.orderId.size() <= 128 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 254
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.programmeCode in ['UPSC_2027_SINGLE_MOCK', 'UPSC_2027_60_MOCKS']
+        && data.amountInr is int && (
+          (data.programmeCode == 'UPSC_2027_SINGLE_MOCK' && data.amountInr == 199) ||
+          (data.programmeCode == 'UPSC_2027_60_MOCKS' && data.amountInr == 13999)
+        )
+        && (!('paperId' in data) || data.paperId == null || (data.paperId is string && isValidId(data.paperId)))
+        && (!('testNumber' in data) || data.testNumber == null || (data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60))
+        && (!('paper' in data) || data.paper == null || data.paper in ['GS', 'CSAT'])
+        && data.status in ['created', 'payment_submitted', 'verified', 'rejected']
+        && (!('rejectionReason' in data) || data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 500))
+        && (!('verifiedBy' in data) || data.verifiedBy == null || (data.verifiedBy is string && data.verifiedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data, paymentId) {
+      return data.keys().hasAll(['paymentId', 'orderId', 'studentUid', 'studentEmail', 'utrNumber', 'upiApp', 'payerName', 'amountInr', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['paymentId', 'orderId', 'studentUid', 'studentEmail', 'utrNumber', 'upiApp', 'payerName', 'amountInr', 'paperId', 'testNumber', 'paper', 'proofDataUrl', 'proofFileName', 'status', 'adminRemarks', 'verifiedBy', 'createdAt', 'updatedAt'])
+        && data.paymentId is string && data.paymentId == paymentId && data.paymentId.size() >= 4 && data.paymentId.size() <= 128 && data.paymentId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.orderId is string && data.orderId.size() >= 4 && data.orderId.size() <= 128 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 254
+        && data.utrNumber is string && data.utrNumber.size() >= 6 && data.utrNumber.size() <= 48 && data.utrNumber.matches('^[a-zA-Z0-9\\-]+$')
+        && data.upiApp in ['PhonePe', 'Google Pay', 'Paytm', 'BHIM', 'Other UPI']
+        && data.payerName is string && data.payerName.size() >= 1 && data.payerName.size() <= 120
+        && data.amountInr is int && (data.amountInr == 199 || data.amountInr == 13999)
+        && (!('paperId' in data) || data.paperId == null || (data.paperId is string && isValidId(data.paperId)))
+        && (!('testNumber' in data) || data.testNumber == null || (data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60))
+        && (!('paper' in data) || data.paper == null || data.paper in ['GS', 'CSAT'])
+        && (!('proofDataUrl' in data) || data.proofDataUrl == null || (data.proofDataUrl is string && data.proofDataUrl.size() <= 240000))
+        && (!('proofFileName' in data) || data.proofFileName == null || (data.proofFileName is string && data.proofFileName.size() <= 160))
+        && data.status in ['pending_verification', 'verified', 'rejected']
+        && (!('adminRemarks' in data) || data.adminRemarks == null || (data.adminRemarks is string && data.adminRemarks.size() <= 500))
+        && (!('verifiedBy' in data) || data.verifiedBy == null || (data.verifiedBy is string && data.verifiedBy.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivationCode(data, codeHash) {
+      return data.keys().hasAll(['codeHash', 'codeMasked', 'orderId', 'studentUid', 'studentEmail', 'status', 'issuedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['codeHash', 'codeMasked', 'orderId', 'studentUid', 'studentEmail', 'paperId', 'testNumber', 'paper', 'status', 'issuedBy', 'redeemedAt', 'createdAt', 'updatedAt'])
+        && data.codeHash is string && data.codeHash == codeHash && data.codeHash.size() == 64 && data.codeHash.matches('^[a-f0-9]{64}$')
+        && data.codeMasked is string && data.codeMasked.size() >= 4 && data.codeMasked.size() <= 32
+        && data.orderId is string && data.orderId.size() >= 4 && data.orderId.size() <= 128 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 254
+        && (!('paperId' in data) || data.paperId == null || (data.paperId is string && isValidId(data.paperId)))
+        && (!('testNumber' in data) || data.testNumber == null || (data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60))
+        && (!('paper' in data) || data.paper == null || data.paper in ['GS', 'CSAT'])
+        && data.status in ['issued', 'redeemed', 'revoked']
+        && data.issuedBy is string && data.issuedBy.size() >= 1 && data.issuedBy.size() <= 128
+        && (!('redeemedAt' in data) || data.redeemedAt == null || data.redeemedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestPass(data, passId) {
+      return data.keys().hasAll(['passId', 'studentUid', 'studentEmail', 'orderId', 'codeHash', 'paperId', 'testNumber', 'paper', 'amountInr', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['passId', 'studentUid', 'studentEmail', 'orderId', 'codeHash', 'paperId', 'testNumber', 'paper', 'amountInr', 'status', 'usedAttemptId', 'createdAt', 'updatedAt'])
+        && data.passId is string && data.passId == passId && data.passId.size() >= 4 && data.passId.size() <= 128 && data.passId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 254
+        && data.orderId is string && data.orderId.size() >= 4 && data.orderId.size() <= 128 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.codeHash is string && data.codeHash.size() == 64 && data.codeHash.matches('^[a-f0-9]{64}$')
+        && data.paperId is string && data.paperId.size() >= 3 && data.paperId.size() <= 128 && isValidId(data.paperId)
+        && data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60
+        && data.paper in ['GS', 'CSAT']
+        && data.amountInr is int && data.amountInr == 199
+        && data.status in ['active', 'consumed', 'revoked']
+        && (!('usedAttemptId' in data) || data.usedAttemptId == null || (data.usedAttemptId is string && isValidId(data.usedAttemptId)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEntitlement(data, uid) {
+      return data.keys().hasAll(['uid', 'orderId', 'codeHash', 'totalTests', 'gsTestsUnlocked', 'csatTestsUnlocked', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'orderId', 'codeHash', 'totalTests', 'gsTestsUnlocked', 'csatTestsUnlocked', 'status', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.orderId is string && data.orderId.size() >= 4 && data.orderId.size() <= 128 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.codeHash is string && data.codeHash.size() == 64 && data.codeHash.matches('^[a-f0-9]{64}$')
+        && data.totalTests is int && data.totalTests >= 1 && data.totalTests <= 60
+        && data.gsTestsUnlocked is int && data.gsTestsUnlocked >= 0 && data.gsTestsUnlocked <= 60
+        && data.csatTestsUnlocked is int && data.csatTestsUnlocked >= 0 && data.csatTestsUnlocked <= 60
+        && data.status in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailDispatch(data, emailId) {
+      return data.keys().hasAll(['emailId', 'studentUid', 'recipientEmail', 'recipientName', 'subject', 'bodyText', 'activationCode', 'orderId', 'status', 'sentBy', 'createdAt'])
+        && data.keys().hasOnly(['emailId', 'studentUid', 'recipientEmail', 'recipientName', 'subject', 'bodyText', 'activationCode', 'orderId', 'status', 'sentBy', 'createdAt'])
+        && data.emailId is string && data.emailId == emailId && data.emailId.size() >= 4 && data.emailId.size() <= 128 && data.emailId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.recipientEmail is string && data.recipientEmail.size() >= 3 && data.recipientEmail.size() <= 254
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 200
+        && data.bodyText is string && data.bodyText.size() >= 10 && data.bodyText.size() <= 4000
+        && data.activationCode is string && data.activationCode.size() >= 8 && data.activationCode.size() <= 40
+        && data.orderId is string && data.orderId.size() >= 4 && data.orderId.size() <= 128 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.status == 'dispatched'
+        && data.sentBy is string && data.sentBy.size() >= 1 && data.sentBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQuestion(data, questionId) {
+      return data.keys().hasAll(['questionId', 'paper', 'subject', 'topicTag', 'fingerprint', 'difficultyStage', 'questionType', 'stemEn', 'stemHi', 'optionsEn', 'optionsHi', 'correctIndex', 'explanationEn', 'explanationHi', 'sourceCitation', 'status', 'version', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['questionId', 'paper', 'subject', 'topicTag', 'fingerprint', 'difficultyStage', 'questionType', 'stemEn', 'stemHi', 'passageEn', 'passageHi', 'optionsEn', 'optionsHi', 'correctIndex', 'explanationEn', 'explanationHi', 'sourceCitation', 'status', 'version', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.questionId is string && data.questionId == questionId && isValidId(data.questionId)
+        && data.paper in ['GS', 'CSAT']
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80
+        && data.topicTag is string && data.topicTag.size() >= 2 && data.topicTag.size() <= 120
+        && data.fingerprint is string && data.fingerprint.size() >= 8 && data.fingerprint.size() <= 128
+        && data.difficultyStage is int && data.difficultyStage >= 1 && data.difficultyStage <= 6
+        && data.questionType is string && data.questionType.size() >= 2 && data.questionType.size() <= 60
+        && data.stemEn is string && data.stemEn.size() >= 10 && data.stemEn.size() <= 3000
+        && data.stemHi is string && data.stemHi.size() >= 10 && data.stemHi.size() <= 3500
+        && (!('passageEn' in data) || data.passageEn == null || (data.passageEn is string && data.passageEn.size() <= 4000))
+        && (!('passageHi' in data) || data.passageHi == null || (data.passageHi is string && data.passageHi.size() <= 4500))
+        && data.optionsEn is list && data.optionsEn.size() == 4 && data.optionsEn[0] is string && data.optionsEn[0].size() <= 600
+        && data.optionsHi is list && data.optionsHi.size() == 4 && data.optionsHi[0] is string && data.optionsHi[0].size() <= 700
+        && data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 3
+        && data.explanationEn is string && data.explanationEn.size() >= 10 && data.explanationEn.size() <= 4000
+        && data.explanationHi is string && data.explanationHi.size() >= 10 && data.explanationHi.size() <= 4500
+        && data.sourceCitation is string && data.sourceCitation.size() >= 2 && data.sourceCitation.size() <= 300
+        && data.status in ['draft', 'approved', 'retired']
+        && data.version is int && data.version >= 1
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuestionVersion(data, versionId) {
+      return data.keys().hasAll(['versionId', 'questionId', 'version', 'editorUid', 'changeSummary', 'createdAt'])
+        && data.keys().hasOnly(['versionId', 'questionId', 'version', 'editorUid', 'changeSummary', 'createdAt'])
+        && data.versionId is string && data.versionId == versionId && isValidId(data.versionId)
+        && data.questionId is string && isValidId(data.questionId)
+        && data.version is int && data.version >= 1
+        && data.editorUid is string && data.editorUid.size() >= 1 && data.editorUid.size() <= 128
+        && data.changeSummary is string && data.changeSummary.size() >= 2 && data.changeSummary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTestPaper(data, paperId) {
+      return data.keys().hasAll(['paperId', 'testNumber', 'paper', 'title', 'stageLabel', 'difficultyLabel', 'totalQuestions', 'durationMinutes', 'maxMarks', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['paperId', 'testNumber', 'paper', 'title', 'stageLabel', 'difficultyLabel', 'totalQuestions', 'durationMinutes', 'maxMarks', 'status', 'createdAt', 'updatedAt'])
+        && data.paperId is string && data.paperId == paperId && isValidId(data.paperId)
+        && data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60
+        && data.paper in ['GS', 'CSAT']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.stageLabel is string && data.stageLabel.size() >= 3 && data.stageLabel.size() <= 80
+        && data.difficultyLabel is string && data.difficultyLabel.size() >= 3 && data.difficultyLabel.size() <= 80
+        && data.totalQuestions is int && (data.totalQuestions == 100 || data.totalQuestions == 80)
+        && data.durationMinutes is int && data.durationMinutes == 120
+        && data.maxMarks is int && data.maxMarks == 200
+        && data.status in ['published', 'draft']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestAttempt(data, attemptId) {
+      return data.keys().hasAll(['attemptId', 'studentUid', 'paperId', 'testNumber', 'paper', 'language', 'allocatedQuestionIds', 'responses', 'durationSeconds', 'status', 'startedAt', 'updatedAt'])
+        && data.keys().hasOnly(['attemptId', 'studentUid', 'paperId', 'passId', 'testNumber', 'paper', 'language', 'allocatedQuestionIds', 'responses', 'durationSeconds', 'status', 'startedAt', 'updatedAt'])
+        && data.attemptId is string && data.attemptId == attemptId && isValidId(data.attemptId)
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.paperId is string && isValidId(data.paperId)
+        && (!('passId' in data) || data.passId == null || (data.passId is string && isValidId(data.passId)))
+        && data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60
+        && data.paper in ['GS', 'CSAT']
+        && data.language in ['en', 'hi']
+        && data.allocatedQuestionIds is list && data.allocatedQuestionIds.size() >= 1 && data.allocatedQuestionIds.size() <= 100 && data.allocatedQuestionIds[0] is string && data.allocatedQuestionIds[0].size() <= 128
+        && data.responses is map && data.responses.size() <= 100
+        && data.durationSeconds is int && data.durationSeconds == 7200
+        && data.status in ['in_progress', 'submitted', 'expired']
+        && data.startedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeenBatch(data, batchId) {
+      return data.keys().hasAll(['batchId', 'studentUid', 'testNumber', 'paper', 'questionIds', 'fingerprints', 'createdAt'])
+        && data.keys().hasOnly(['batchId', 'studentUid', 'testNumber', 'paper', 'questionIds', 'fingerprints', 'createdAt'])
+        && data.batchId is string && data.batchId == batchId && isValidId(data.batchId)
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60
+        && data.paper in ['GS', 'CSAT']
+        && data.questionIds is list && data.questionIds.size() >= 1 && data.questionIds.size() <= 100 && data.questionIds[0] is string && data.questionIds[0].size() <= 128
+        && data.fingerprints is list && data.fingerprints.size() >= 1 && data.fingerprints.size() <= 100 && data.fingerprints[0] is string && data.fingerprints[0].size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidResult(data, resultId) {
+      return data.keys().hasAll(['resultId', 'attemptId', 'studentUid', 'studentName', 'testNumber', 'paper', 'score', 'maxMarks', 'correctCount', 'incorrectCount', 'unattemptedCount', 'negativeMarks', 'accuracyPct', 'qualified', 'subjectBreakdown', 'weakTopics', 'timeSpentSec', 'submittedAt'])
+        && data.keys().hasOnly(['resultId', 'attemptId', 'studentUid', 'studentName', 'testNumber', 'paper', 'score', 'maxMarks', 'correctCount', 'incorrectCount', 'unattemptedCount', 'negativeMarks', 'accuracyPct', 'qualified', 'subjectBreakdown', 'weakTopics', 'timeSpentSec', 'submittedAt'])
+        && data.resultId is string && data.resultId == resultId && isValidId(data.resultId)
+        && data.attemptId is string && isValidId(data.attemptId)
+        && data.studentUid is string && isValidId(data.studentUid)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.testNumber is int && data.testNumber >= 1 && data.testNumber <= 60
+        && data.paper in ['GS', 'CSAT']
+        && (data.score is int || data.score is float)
+        && data.maxMarks is int && data.maxMarks == 200
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100
+        && data.incorrectCount is int && data.incorrectCount >= 0 && data.incorrectCount <= 100
+        && data.unattemptedCount is int && data.unattemptedCount >= 0 && data.unattemptedCount <= 100
+        && (data.negativeMarks is int || data.negativeMarks is float)
+        && (data.accuracyPct is int || data.accuracyPct is float)
+        && data.qualified is bool
+        && data.subjectBreakdown is map && data.subjectBreakdown.size() <= 12
+        && data.weakTopics is list && data.weakTopics.size() <= 10
+        && (data.weakTopics.size() == 0 || (data.weakTopics[0] is string && data.weakTopics[0].size() <= 120))
+        && data.timeSpentSec is int && data.timeSpentSec >= 0 && data.timeSpentSec <= 7205
+        && data.submittedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['logId', 'actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['logId', 'actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && data.logId is string && data.logId == logId && isValidId(data.logId)
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 254
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.details is string && data.details.size() >= 2 && data.details.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Admins (RBAC registry)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid) && isValidAdminRecord(incoming(), uid);
+      allow delete: if false;
+    }
+
+    // 2. Students (PII isolated to owner & admin)
+    match /students/{studentId} {
+      allow get: if isSignedIn() && isValidId(studentId) && (request.auth.uid == studentId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(studentId)
+        && isValidStudent(incoming(), studentId)
+        && request.auth.uid == studentId
+        && incoming().uid == request.auth.uid
+        && incoming().entitled == false
+        && (!('entitlementId' in incoming()) || incoming().entitlementId == null)
+        && (!('activationCodeMasked' in incoming()) || incoming().activationCodeMasked == null)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(studentId)
+        && isValidStudent(incoming(), studentId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == studentId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLang', 'updatedAt'])
+            && incoming().entitled == existing().entitled
+          ) ||
+          (
+            request.auth.uid == studentId
+            && existing().entitled == false
+            && incoming().entitled == true
+            && incoming().entitlementId == studentId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['entitled', 'entitlementId', 'activationCodeMasked', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/entitlements/$(studentId))
+          ) ||
+          (
+            request.auth.uid == studentId
+            && existing().entitled == true
+            && incoming().entitled == true
+            && incoming().entitlementId == existing().entitlementId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activationCodeMasked', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 3. Orders (Rs 199 per-mock-test orders)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrder(incoming(), orderId)
+        && incoming().studentUid == request.auth.uid
+        && incoming().programmeCode == 'UPSC_2027_SINGLE_MOCK'
+        && incoming().amountInr == 199
+        && incoming().paperId is string && isValidId(incoming().paperId)
+        && incoming().testNumber is int && incoming().testNumber >= 1 && incoming().testNumber <= 60
+        && incoming().paper in ['GS', 'CSAT']
+        && incoming().status == 'created'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/test_papers/$(incoming().paperId));
+      allow update: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrder(incoming(), orderId)
+        && incoming().orderId == existing().orderId
+        && incoming().studentUid == existing().studentUid
+        && incoming().amountInr == existing().amountInr
+        && incoming().programmeCode == existing().programmeCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().studentUid == request.auth.uid
+            && existing().status in ['created', 'rejected']
+            && incoming().status == 'payment_submitted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 4. Payments (UTR & screenshot proof pending verification)
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(paymentId)
+        && isValidPayment(incoming(), paymentId)
+        && incoming().studentUid == request.auth.uid
+        && incoming().amountInr == 199
+        && incoming().status == 'pending_verification'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.studentUid == request.auth.uid
+        && get(/databases/$(database)/documents/orders/$(incoming().orderId)).data.amountInr == 199;
+      allow update: if isAdmin()
+        && isValidId(paymentId)
+        && isValidPayment(incoming(), paymentId)
+        && incoming().paymentId == existing().paymentId
+        && incoming().orderId == existing().orderId
+        && incoming().studentUid == existing().studentUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminRemarks', 'verifiedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 5. Activation Codes (SHA-256 keyed single-use codes)
+    match /activation_codes/{codeHash} {
+      allow get: if isSignedIn() && isValidId(codeHash) && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(codeHash)
+        && isValidActivationCode(incoming(), codeHash)
+        && incoming().status == 'issued'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/orders/$(incoming().orderId));
+      allow update: if isSignedIn()
+        && isValidId(codeHash)
+        && isValidActivationCode(incoming(), codeHash)
+        && incoming().codeHash == existing().codeHash
+        && incoming().orderId == existing().orderId
+        && incoming().studentUid == existing().studentUid
+        && incoming().issuedBy == existing().issuedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().studentUid == request.auth.uid
+            && existing().status == 'issued'
+            && incoming().status == 'redeemed'
+            && incoming().redeemedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'redeemedAt', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/entitlements/$(request.auth.uid))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 6. Test Passes (Single-attempt Rs 199 pass per mock test)
+    match /test_passes/{passId} {
+      allow get: if isSignedIn() && isValidId(passId) && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(passId)
+        && isValidTestPass(incoming(), passId)
+        && incoming().studentUid == request.auth.uid
+        && incoming().amountInr == 199
+        && incoming().status == 'active'
+        && (!('usedAttemptId' in incoming()) || incoming().usedAttemptId == null)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/activation_codes/$(incoming().codeHash)).data.studentUid == request.auth.uid
+        && get(/databases/$(database)/documents/activation_codes/$(incoming().codeHash)).data.status == 'issued'
+        && get(/databases/$(database)/documents/activation_codes/$(incoming().codeHash)).data.paperId == incoming().paperId
+        && getAfter(/databases/$(database)/documents/activation_codes/$(incoming().codeHash)).data.status == 'redeemed';
+      allow update: if isSignedIn()
+        && isValidId(passId)
+        && isValidTestPass(incoming(), passId)
+        && incoming().passId == existing().passId
+        && incoming().studentUid == existing().studentUid
+        && incoming().orderId == existing().orderId
+        && incoming().codeHash == existing().codeHash
+        && incoming().paperId == existing().paperId
+        && incoming().testNumber == existing().testNumber
+        && incoming().paper == existing().paper
+        && incoming().amountInr == existing().amountInr
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().studentUid == request.auth.uid
+            && existing().status == 'active'
+            && incoming().status == 'consumed'
+            && incoming().usedAttemptId is string && isValidId(incoming().usedAttemptId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedAttemptId', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/test_attempts/$(incoming().usedAttemptId))
+            && getAfter(/databases/$(database)/documents/test_attempts/$(incoming().usedAttemptId)).data.studentUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/test_attempts/$(incoming().usedAttemptId)).data.paperId == existing().paperId
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 7. Entitlements (Question-bank access record created on first redemption)
+    match /entitlements/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidEntitlement(incoming(), uid)
+        && request.auth.uid == uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/activation_codes/$(incoming().codeHash)).data.studentUid == request.auth.uid
+        && get(/databases/$(database)/documents/activation_codes/$(incoming().codeHash)).data.status == 'issued'
+        && getAfter(/databases/$(database)/documents/activation_codes/$(incoming().codeHash)).data.status == 'redeemed';
+      allow update: if isAdmin()
+        && isValidId(uid)
+        && isValidEntitlement(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 8. Email Outbox (Verification & code email dispatch log)
+    match /email_outbox/{emailId} {
+      allow get: if isSignedIn() && isValidId(emailId) && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isAdmin()
+        && isValidId(emailId)
+        && isValidEmailDispatch(incoming(), emailId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 9. Verified Question Bank (GS Paper I & CSAT)
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) && (isAdmin() || (isEntitled() && existing().status == 'approved'));
+      allow list: if isAdmin() || (isEntitled() && resource.data.status == 'approved');
+      allow create: if isAdmin()
+        && isValidId(questionId)
+        && isValidQuestion(incoming(), questionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(questionId)
+        && isValidQuestion(incoming(), questionId)
+        && incoming().questionId == existing().questionId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(questionId);
+    }
+
+    // 10. Question Version History
+    match /question_versions/{versionId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(versionId)
+        && isValidQuestionVersion(incoming(), versionId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 11. Test Papers (Scheduled 60-test catalog)
+    match /test_papers/{paperId} {
+      allow get: if isValidId(paperId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin()
+        && isValidId(paperId)
+        && isValidTestPaper(incoming(), paperId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(paperId)
+        && isValidTestPaper(incoming(), paperId)
+        && incoming().paperId == existing().paperId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 12. Test Attempts (Server-timed examination state & responses, gated by Rs 199 TestPass)
+    match /test_attempts/{attemptId} {
+      allow get: if isSignedIn() && isValidId(attemptId) && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isEntitled()
+        && isValidId(attemptId)
+        && isValidTestAttempt(incoming(), attemptId)
+        && incoming().studentUid == request.auth.uid
+        && incoming().passId is string && isValidId(incoming().passId)
+        && incoming().status == 'in_progress'
+        && incoming().startedAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/test_papers/$(incoming().paperId))
+        && get(/databases/$(database)/documents/test_passes/$(incoming().passId)).data.studentUid == request.auth.uid
+        && get(/databases/$(database)/documents/test_passes/$(incoming().passId)).data.status == 'active'
+        && get(/databases/$(database)/documents/test_passes/$(incoming().passId)).data.paperId == incoming().paperId
+        && getAfter(/databases/$(database)/documents/test_passes/$(incoming().passId)).data.status == 'consumed'
+        && getAfter(/databases/$(database)/documents/test_passes/$(incoming().passId)).data.usedAttemptId == attemptId;
+      allow update: if isSignedIn()
+        && isValidId(attemptId)
+        && isValidTestAttempt(incoming(), attemptId)
+        && incoming().attemptId == existing().attemptId
+        && incoming().studentUid == existing().studentUid
+        && incoming().paperId == existing().paperId
+        && (!('passId' in existing()) || incoming().passId == existing().passId)
+        && incoming().startedAt == existing().startedAt
+        && incoming().durationSeconds == existing().durationSeconds
+        && incoming().allocatedQuestionIds == existing().allocatedQuestionIds
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().studentUid == request.auth.uid
+            && existing().status == 'in_progress'
+            && (
+              (incoming().status == 'in_progress' && incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'language', 'updatedAt'])) ||
+              (incoming().status in ['submitted', 'expired'] && incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'language', 'status', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 13. Seen Questions Per Student (Zero-repeat tracking)
+    match /student_seen_questions/{studentUid}/records/{batchId} {
+      allow get: if isSignedIn() && isValidId(studentUid) && isValidId(batchId) && (request.auth.uid == studentUid || isAdmin());
+      allow list: if isSignedIn() && isValidId(studentUid) && (request.auth.uid == studentUid || isAdmin()) && resource.data.studentUid == studentUid;
+      allow create: if isEntitled()
+        && isValidId(studentUid)
+        && isValidId(batchId)
+        && isValidSeenBatch(incoming(), batchId)
+        && request.auth.uid == studentUid
+        && incoming().studentUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/entitlements/$(studentUid));
+      allow update, delete: if false;
+    }
+
+    // 14. Evaluated Results & Analytics
+    match /results/{resultId} {
+      allow get: if isSignedIn() && isValidId(resultId) && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isEntitled()
+        && isValidId(resultId)
+        && isValidResult(incoming(), resultId)
+        && incoming().studentUid == request.auth.uid
+        && incoming().submittedAt == request.time
+        && get(/databases/$(database)/documents/test_attempts/$(incoming().attemptId)).data.studentUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/test_attempts/$(incoming().attemptId)).data.status in ['submitted', 'expired'];
+      allow update, delete: if false;
+    }
+
+    // 15. Admin Audit Logs
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

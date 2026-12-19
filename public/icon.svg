@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#0f172a" />
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="#1e3a8a" stroke-width="8" />
+  <circle cx="256" cy="256" r="168" fill="none" stroke="#3b82f6" stroke-width="10" opacity="0.35" />
+  <!-- Open Examination Folio -->
+  <path d="M132 192 C132 178 142 168 156 168 L244 182 L244 340 L156 326 C142 324 132 314 132 300 Z" fill="#f8fafc" />
+  <path d="M380 192 C380 178 370 168 356 168 L268 182 L268 340 L356 326 C370 324 380 314 380 300 Z" fill="#e2e8f0" />
+  <!-- Crisp Gold Crest / Quill Axis -->
+  <rect x="249" y="136" width="14" height="224" rx="7" fill="#3b82f6" />
+  <circle cx="256" cy="126" r="18" fill="#f59e0b" />
+  <!-- Folio Lines -->
+  <line x1="158" y1="216" x2="222" y2="224" stroke="#1d4ed8" stroke-width="10" stroke-linecap="round" />
+  <line x1="158" y1="250" x2="222" y2="258" stroke="#64748b" stroke-width="10" stroke-linecap="round" />
+  <line x1="158" y1="284" x2="206" y2="290" stroke="#64748b" stroke-width="10" stroke-linecap="round" />
+  <line x1="290" y1="224" x2="354" y2="216" stroke="#1d4ed8" stroke-width="10" stroke-linecap="round" />
+  <line x1="290" y1="258" x2="354" y2="250" stroke="#64748b" stroke-width="10" stroke-linecap="round" />
+  <line x1="290" y1="290" x2="338" y2="284" stroke="#64748b" stroke-width="10" stroke-linecap="round" />
+</svg>
